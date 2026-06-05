@@ -68,7 +68,14 @@ def test_start_run_with_steps_does_not_detach(real_db, monkeypatch):
     monkeypatch.setattr(orch, "_make_run_agent", _fake_make_run_agent)
 
     o = orch.WorkflowOrchestrator()
-    run_id, session_id = asyncio.run(o.start_run(wid, {"x": "yo"}, "alice"))
+
+    async def _go():
+        rid, sid = await o.start_run(wid, {"x": "yo"}, "alice")
+        if o._background_tasks:
+            await asyncio.gather(*o._background_tasks)   # let the run finish
+        return rid, sid
+
+    run_id, session_id = asyncio.run(_go())
 
     assert session_id == "sess-1"
     S = db.SessionLocal()

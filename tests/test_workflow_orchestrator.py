@@ -45,7 +45,14 @@ def test_start_run_creates_run_and_returns_ids(monkeypatch):
     monkeypatch.setattr(orch.WorkflowEngine, "run", _fake_run)
 
     o = orch.WorkflowOrchestrator()
-    run_id, session_id = asyncio.run(o.start_run("wf1", {"x": 1}, "alice"))
+
+    async def _go():
+        rid, sid = await o.start_run("wf1", {"x": 1}, "alice")
+        if o._background_tasks:
+            await asyncio.gather(*o._background_tasks)   # drain the bg run
+        return rid, sid
+
+    run_id, session_id = asyncio.run(_go())
 
     assert session_id == "sess-1"
     assert run_id

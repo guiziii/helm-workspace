@@ -3,6 +3,7 @@
 start_run(): load definition, create a WorkflowRun + chat session, build the
 real run_fixed/run_agent callables, drive the engine, persist results.
 """
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -70,7 +71,18 @@ def _make_run_agent(session_id: str):
 
 
 class WorkflowOrchestrator:
+    def __init__(self):
+        # Hold strong refs to in-flight background runs so the event loop
+        # doesn't garbage-collect them mid-execution.
+        self._background_tasks: set = set()
+
     async def start_run(self, workflow_id: str, inputs: dict, owner: str):
+        """Create the run + session, then execute the workflow in the
+        background and return immediately. Agent steps on a local model can
+        take far longer than an HTTP request timeout, so the request must not
+        block on the full pipeline; the UI watches the streamed session and the
+        Runs tab reflects status transitioning running -> succeeded/failed.
+        """
         with get_db_session() as db:
             wf = db.query(Workflow).filter_by(id=workflow_id).first()
             if wf is None:
@@ -104,24 +116,36 @@ class WorkflowOrchestrator:
                 for s in steps
             ]
 
-        ctx_owner = owner
-        engine = WorkflowEngine(
-            run_fixed=_run_fixed,
-            run_agent=_make_run_agent(session_id),
+        task = asyncio.create_task(
+            self._finish_run(run_id, session_id, wf_snap, steps_snap, inputs, owner)
         )
-        # inject owner into ctx via inputs-independent closure
-        merged_inputs = dict(inputs or {})
-        result = await engine.run(wf_snap, steps_snap, merged_inputs, ctx_owner)
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+        return run_id, session_id
+
+    async def _finish_run(self, run_id, session_id, wf_snap, steps_snap, inputs, owner):
+        """Drive the engine and persist the final run status. Runs detached
+        from any HTTP request (scheduled via start_run)."""
+        try:
+            engine = WorkflowEngine(
+                run_fixed=_run_fixed,
+                run_agent=_make_run_agent(session_id),
+            )
+            result = await engine.run(wf_snap, steps_snap, dict(inputs or {}), owner)
+            status, error = result.status, result.error
+            step_results = [
+                {"position": r.position, "status": r.status,
+                 "output": r.output, "error": r.error}
+                for r in result.step_results
+            ]
+        except Exception as exc:  # noqa: BLE001 — record failure, never crash the loop
+            logger.exception("Workflow run %s failed", run_id)
+            status, error, step_results = "failed", str(exc), []
 
         with get_db_session() as db:
             run = db.query(WorkflowRun).filter_by(id=run_id).first()
             if run is not None:
-                run.status = result.status
-                run.error = result.error
+                run.status = status
+                run.error = error
                 run.finished_at = _now()
-                run.step_results = [
-                    {"position": r.position, "status": r.status,
-                     "output": r.output, "error": r.error}
-                    for r in result.step_results
-                ]
-        return run_id, session_id
+                run.step_results = step_results
