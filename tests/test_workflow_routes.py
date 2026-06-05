@@ -98,7 +98,7 @@ def test_create_and_get_workflow(wf_routes):
 
     create = _endpoint(router, "POST", "/api/workflows")
     req = WorkflowRequest(name="Digest", steps=[WorkflowStepModel(step_type="agent", instruction="hi")])
-    out = asyncio.run(create(req, _admin=None))
+    out = asyncio.run(create(req, request=SimpleNamespace(state=SimpleNamespace()), _admin=None))
     assert out["success"] is True
     wid = out["workflow"]["id"]
     assert wid in store["workflows"]
@@ -112,7 +112,7 @@ def test_run_missing_required_input_returns_422(wf_routes):
 
     create = _endpoint(router, "POST", "/api/workflows")
     req = WorkflowRequest(name="NeedsTopic", inputs=[WorkflowInput(name="topic", required=True)])
-    wid = asyncio.run(create(req, _admin=None))["workflow"]["id"]
+    wid = asyncio.run(create(req, request=SimpleNamespace(state=SimpleNamespace()), _admin=None))["workflow"]["id"]
 
     run = _endpoint(router, "POST", "/api/workflows/{workflow_id}/run")
     with pytest.raises(HTTPException) as ei:

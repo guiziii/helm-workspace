@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request, Depends
 from core.database import get_db_session, Workflow, WorkflowStep, WorkflowRun
 from core.middleware import require_admin
 from src.request_models import WorkflowRequest, WorkflowRunRequest
-from src.auth_helpers import get_current_user
+from src.auth_helpers import get_current_user, owner_filter
 
 logger = logging.getLogger(__name__)
 
@@ -53,17 +53,22 @@ def setup_workflow_routes(orchestrator) -> APIRouter:
     async def list_workflows(request: Request) -> Dict[str, Any]:
         owner = get_current_user(request)
         with get_db_session() as db:
-            rows = db.query(Workflow).filter_by(owner=owner).all() if owner else db.query(Workflow).all()
+            # Owned rows plus null-owner "shared" rows, matching the app-wide
+            # owner_filter convention (sessions/memories/etc.). No-op when owner
+            # is empty (single-user / auth-off mode).
+            rows = owner_filter(db.query(Workflow), Workflow, owner).all()
             return {"workflows": [
                 {"id": w.id, "name": w.name, "description": w.description, "status": w.status}
                 for w in rows]}
 
     @router.post("/api/workflows")
-    async def create_workflow(req: WorkflowRequest, _admin: None = Depends(require_admin)) -> Dict[str, Any]:
+    async def create_workflow(req: WorkflowRequest, request: Request,
+                              _admin: None = Depends(require_admin)) -> Dict[str, Any]:
         wid = uuid.uuid4().hex[:12]
         with get_db_session() as db:
             db.add(Workflow(
-                id=wid, name=req.name, description=req.description, goal=req.goal,
+                id=wid, owner=get_current_user(request),
+                name=req.name, description=req.description, goal=req.goal,
                 preset_id=req.preset_id, model=req.model, endpoint_url=req.endpoint_url,
                 temperature=req.temperature, max_tokens=req.max_tokens,
                 toolsets=req.toolsets, skills=req.skills,
