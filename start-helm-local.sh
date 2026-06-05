@@ -12,6 +12,42 @@ cd "$(dirname "$0")"
 
 PORT="${APP_PORT:-7860}"
 GGUF="data/llama_models/SmolLM3-Q4_K_M.gguf"
+APP_PY=""
+
+for candidate in \
+  "$PWD/venv/bin/python" \
+  "$PWD/venv/bin/python3" \
+  "$PWD/../odysseus/venv/bin/python" \
+  "$PWD/../odysseus/venv/bin/python3"; do
+  if [ -x "$candidate" ]; then
+    APP_PY="$candidate"
+    break
+  fi
+done
+
+if [ -z "$APP_PY" ]; then
+  echo "Helm could not find a project Python environment."
+  echo "Run ./start-macos.sh once in this repo to create ./venv,"
+  echo "or keep the original ../odysseus/venv available for reuse."
+  exit 1
+fi
+
+if [ "$APP_PY" != "$PWD/venv/bin/python" ] && [ "$APP_PY" != "$PWD/venv/bin/python3" ]; then
+  echo "Reusing Python environment from ${APP_PY%/bin/*}"
+fi
+
+if [ -n "${DEBUG+x}" ]; then
+  DEBUG_NORMALIZED="$(printf '%s' "$DEBUG" | tr '[:upper:]' '[:lower:]')"
+  case "$DEBUG_NORMALIZED" in
+    1|0|true|false|yes|no|on|off)
+      ;;
+    *)
+      echo "Ignoring non-boolean DEBUG=${DEBUG} for Helm startup"
+      unset DEBUG
+      ;;
+  esac
+  unset DEBUG_NORMALIZED
+fi
 
 # 1) Ollama (embeddings: all-minilm). Start if down.
 if ! curl -s --max-time 3 http://localhost:11434/api/tags >/dev/null 2>&1; then
@@ -35,4 +71,4 @@ fi
 
 # 3) Helm app (reads .env: EMBEDDING_URL/MODEL set; default model = smollm3).
 echo "Starting Helm on http://localhost:${PORT}"
-exec ./venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port "${PORT}"
+exec "$APP_PY" -m uvicorn app:app --host 127.0.0.1 --port "${PORT}"
