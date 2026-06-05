@@ -1,0 +1,19 @@
+{
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/guiziii/helm-workspace.git"
+  },
+  "devDependencies": {
+    "@antithesishq/bombadil": "^0.3.2"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.98.0",
+    "@types/react": "^19.2.16",
+    "@types/react-dom": "^19.2.3",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "react-hooks": "^1.0.1",
+    "react-router-dom": "^7.17.0",
+    "typescript": "^6.0.3"
+  }
+}

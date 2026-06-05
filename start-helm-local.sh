@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Clean LOCAL startup for Helm on this 8GB Mac.
+#
+# Chat model: SmolLM3 served by llama.cpp (stays resident -> no cold-load 500s).
+# Thinking SWITCH: the `thinking_enabled` setting injects /think or /no_think
+#   into the system prompt (the SmolLM3 jinja template honors it).
+#   Toggle: ./toggle-thinking.sh on | off   (or edit data/settings.json)
+# Embeddings: Ollama all-minilm. Close Cursor/Chrome to keep RAM free.
+
+set -uo pipefail
+cd "$(dirname "$0")"
+
+PORT="${APP_PORT:-7860}"
+GGUF="data/llama_models/SmolLM3-Q4_K_M.gguf"
+
+# 1) Ollama (embeddings: all-minilm). Start if down.
+if ! curl -s --max-time 3 http://localhost:11434/api/tags >/dev/null 2>&1; then
+  echo "Starting Ollama..."
+  open -a Ollama
+  until curl -s --max-time 3 http://localhost:11434/api/tags >/dev/null 2>&1; do sleep 1; done
+fi
+
+# 2) llama.cpp server for SmolLM3 (official GGUF -> real /think reasoning).
+if ! curl -s --max-time 2 http://127.0.0.1:8081/health 2>/dev/null | grep -q '"ok"'; then
+  echo "Starting SmolLM3 (llama.cpp) on :8081..."
+  /opt/homebrew/bin/llama-server -m "$GGUF" --alias smollm3 --jinja \
+    --reasoning-budget -1 -c 8192 --host 127.0.0.1 --port 8081 \
+    >/tmp/llamasrv.log 2>&1 &
+  for i in $(seq 1 120); do
+    curl -s --max-time 2 http://127.0.0.1:8081/health 2>/dev/null | grep -q '"ok"' && break
+    sleep 1
+  done
+  echo "SmolLM3 ready on :8081"
+fi
+
+# 3) Helm app (reads .env: EMBEDDING_URL/MODEL set; default model = smollm3).
+echo "Starting Helm on http://localhost:${PORT}"
+exec ./venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port "${PORT}"

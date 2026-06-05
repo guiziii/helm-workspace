@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Helm brand mark">
+  <defs>
+    <linearGradient id="helmGlow" x1="20" y1="18" x2="106" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9ed8ff"/>
+      <stop offset="0.45" stop-color="#dcecff"/>
+      <stop offset="0.46" stop-color="#ffd07a"/>
+      <stop offset="1" stop-color="#ffb347"/>
+    </linearGradient>
+    <radialGradient id="helmCore" cx="0" cy="0" r="1" gradientTransform="translate(64 64) rotate(90) scale(24 24)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff7dc"/>
+      <stop offset="0.45" stop-color="#ffcf74"/>
+      <stop offset="1" stop-color="#ff9f1a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#0d131c"/>
+  <circle cx="64" cy="64" r="40" fill="none" stroke="#7bc8ff" stroke-opacity="0.26" stroke-width="4"/>
+  <circle cx="64" cy="64" r="53" fill="none" stroke="#7bc8ff" stroke-opacity="0.18" stroke-width="3" stroke-dasharray="20 11"/>
+  <path d="M64 16 72.4 55.6 112 64 72.4 72.4 64 112 55.6 72.4 16 64 55.6 55.6Z" fill="url(#helmGlow)"/>
+  <path d="M64 28 69 59 100 64 69 69 64 100 59 69 28 64 59 59Z" fill="#0d131c" opacity="0.9"/>
+  <path d="M64 35 67.5 60.5 93 64 67.5 67.5 64 93 60.5 67.5 35 64 60.5 60.5Z" fill="#dcecff" opacity="0.72"/>
+  <circle cx="64" cy="64" r="22" fill="url(#helmCore)"/>
+  <circle cx="64" cy="64" r="4.5" fill="#fff4cf"/>
+</svg>
