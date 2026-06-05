@@ -1234,6 +1234,8 @@ async function _cmdOpen(args, ctx) {
       research: ['tool-research-btn', 'rail-research'],
       compare: ['tool-compare-btn', 'rail-compare'],
       theme: ['tool-theme-btn', 'rail-theme'],
+      workflows: ['tool-workflows-btn', 'rail-workflows'],
+      workflow: ['tool-workflows-btn', 'rail-workflows'],
     };
     const ids = targets[target];
     if (ids && clickFirst(...ids)) return true;
