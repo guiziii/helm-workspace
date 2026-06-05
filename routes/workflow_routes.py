@@ -77,6 +77,13 @@ def setup_workflow_routes(orchestrator) -> APIRouter:
             steps = db.query(WorkflowStep).filter_by(workflow_id=wid).all()
             return {"success": True, "workflow": _wf_dict(wf, steps)}
 
+    @router.get("/api/workflows/actions")
+    async def list_actions() -> Dict[str, Any]:
+        # Registered before /api/workflows/{workflow_id} so "actions" is not
+        # captured as a workflow id by the path-param route.
+        from src.builtin_actions import BUILTIN_ACTION_INFO
+        return {"actions": [{"name": k, "description": v} for k, v in BUILTIN_ACTION_INFO.items()]}
+
     @router.get("/api/workflows/{workflow_id}")
     async def get_workflow(workflow_id: str) -> Dict[str, Any]:
         with get_db_session() as db:
