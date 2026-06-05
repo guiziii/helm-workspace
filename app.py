@@ -567,6 +567,11 @@ app.include_router(setup_search_routes(config))
 from routes.preset_routes import setup_preset_routes
 app.include_router(setup_preset_routes(preset_manager))
 
+# Workflows
+from routes.workflow_routes import setup_workflow_routes
+from services.workflows.orchestrator import WorkflowOrchestrator
+app.include_router(setup_workflow_routes(WorkflowOrchestrator()))
+
 # Diagnostics
 from routes.diagnostics_routes import setup_diagnostics_routes
 app.include_router(setup_diagnostics_routes(rag_manager, rag_available, research_handler))

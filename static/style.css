@@ -35730,3 +35730,19 @@ body.theme-frosted .modal {
      is already ≥16px and never zoomed — leave it so we don't shrink it. */
   .doc-email-richbody.doc-font-m { font-size: 16px !important; }
 }
+
+/* Workflows modal form controls */
+.wf-label { font-size: 12px; font-weight: 600; opacity: 0.75; margin-bottom: -4px; }
+.wf-input {
+  width: 100%;
+  background: var(--input-bg, var(--panel));
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+.wf-input:focus { outline: none; border-color: var(--accent-primary, #6aa); }
+#workflow-list .memory-toolbar-btn:hover { background: var(--hover-bg, rgba(127,127,127,0.12)); }
