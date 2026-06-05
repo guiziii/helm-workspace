@@ -2,7 +2,7 @@ import os
 import logging
 import sqlite3
 from datetime import datetime
-from sqlalchemy import event, create_engine, Column, String, Text, Boolean, DateTime, Integer, ForeignKey, JSON, Index, func, text
+from sqlalchemy import event, create_engine, Column, String, Text, Boolean, DateTime, Integer, Float, ForeignKey, JSON, Index, func, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.types import TypeDecorator
 from sqlalchemy.ext.declarative import declarative_base, declared_attr
@@ -535,6 +535,7 @@ class ScheduledTask(TimestampMixin, Base):
 
     cron_expression = Column(String, nullable=True)           # cron string e.g. "*/5 * * * *"
     then_task_id   = Column(String, ForeignKey("scheduled_tasks.id", ondelete="SET NULL"), nullable=True)
+    workflow_id    = Column(String, ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True)  # for task_type="workflow"
     webhook_token  = Column(String, nullable=True, unique=True)
     crew_member_id = Column(String, nullable=True)     # optional link to crew_members.id
     # character_id historically referenced an agent_characters table that was
@@ -552,6 +553,69 @@ class ScheduledTask(TimestampMixin, Base):
         Index('ix_scheduled_tasks_due', 'status', 'next_run'),
         Index('ix_scheduled_tasks_event', 'trigger_type', 'trigger_event', 'status'),
     )
+
+
+class Workflow(TimestampMixin, Base):
+    """A saved, reusable agentic workflow definition (the bundle)."""
+    __tablename__ = "workflows"
+
+    id           = Column(String, primary_key=True, index=True)
+    owner        = Column(String, nullable=True, index=True)
+    name         = Column(String, nullable=False, default="Untitled Workflow")
+    description  = Column(Text, nullable=True)
+    goal         = Column(Text, nullable=True)            # system prompt / overall instruction
+    preset_id    = Column(String, nullable=True)
+    model        = Column(String, nullable=True)
+    endpoint_url = Column(String, nullable=True)
+    temperature  = Column(Float, default=0.3)
+    max_tokens   = Column(Integer, default=4096)
+    toolsets     = Column(JSON, default=list)             # list[str]
+    skills       = Column(JSON, default=list)             # list[str]
+    input_schema = Column(JSON, default=list)             # list[{name,label,required,default}]
+    output_target = Column(String, default="session")     # "session" | "note" | "notify"
+    status       = Column(String, default="active")       # "active" | "paused"
+
+    steps = relationship("WorkflowStep", backref="workflow",
+                         cascade="all, delete-orphan", order_by="WorkflowStep.position")
+
+
+class WorkflowStep(TimestampMixin, Base):
+    """One ordered step in a workflow: a fixed builtin action or an agent step."""
+    __tablename__ = "workflow_steps"
+
+    id          = Column(String, primary_key=True, index=True)
+    workflow_id = Column(String, ForeignKey("workflows.id", ondelete="CASCADE"), nullable=False, index=True)
+    position    = Column(Integer, nullable=False, default=0)
+    step_type   = Column(String, nullable=False, default="agent")  # "fixed" | "agent"
+    name        = Column(String, nullable=True)
+    # fixed:
+    action      = Column(String, nullable=True)           # BUILTIN_ACTIONS key
+    action_args = Column(JSON, default=dict)
+    # agent:
+    instruction = Column(Text, nullable=True)
+    toolsets    = Column(JSON, nullable=True)             # per-step override; null = inherit
+    max_rounds  = Column(Integer, nullable=True)
+    # conditional flow:
+    on_result   = Column(String, default="continue")      # "continue" | "skip_next" | "stop"
+    condition   = Column(String, nullable=True)           # e.g. "output_contains:error"
+
+    __table_args__ = (Index('ix_workflow_steps_order', 'workflow_id', 'position'),)
+
+
+class WorkflowRun(TimestampMixin, Base):
+    """Append-only execution log for a single workflow run."""
+    __tablename__ = "workflow_runs"
+
+    id           = Column(String, primary_key=True, index=True)
+    workflow_id  = Column(String, ForeignKey("workflows.id", ondelete="CASCADE"), nullable=False, index=True)
+    owner        = Column(String, nullable=True, index=True)
+    status       = Column(String, default="running")      # running|succeeded|failed|stopped
+    inputs       = Column(JSON, default=dict)
+    session_id   = Column(String, ForeignKey("sessions.id", ondelete="SET NULL"), nullable=True)
+    started_at   = Column(DateTime, nullable=True)
+    finished_at  = Column(DateTime, nullable=True)
+    step_results = Column(JSON, default=list)             # list[{position,status,output,error}]
+    error        = Column(Text, nullable=True)
 
 
 class EditorDraft(TimestampMixin, Base):
@@ -1294,6 +1358,17 @@ def _migrate_add_task_v2_columns():
     except Exception as e:
         logging.getLogger(__name__).warning(f"task v2 migration: {e}")
 
+def _add_workflow_columns():
+    """Add ScheduledTask.workflow_id if missing (additive, safe to re-run)."""
+    try:
+        with engine.connect() as conn:
+            cols = [r[1] for r in conn.execute(text("PRAGMA table_info(scheduled_tasks)"))]
+            if "workflow_id" not in cols:
+                conn.execute(text("ALTER TABLE scheduled_tasks ADD COLUMN workflow_id VARCHAR"))
+            conn.commit()
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"_add_workflow_columns skipped: {e}")
+
 def _migrate_drop_ping_notes_tasks():
     """One-time cleanup: ping_notes and ping_events used to be seeded as
     user-facing tasks. They're now pure background scanners inside the
@@ -1552,6 +1627,7 @@ def init_db():
     _migrate_add_task_automation_columns()
     _migrate_add_disabled_tools()
     _migrate_add_task_v2_columns()
+    _add_workflow_columns()
     _migrate_add_notifications_enabled()
     _migrate_drop_ping_notes_tasks()
     _migrate_add_crew_member_id()
