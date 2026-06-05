@@ -55,7 +55,7 @@ class WorkflowEngine:
 
     async def run(self, workflow, steps, inputs: dict, owner: str) -> RunResult:
         ordered = sorted(steps, key=lambda s: s.position)
-        ctx = {"inputs": inputs or {}, "previous_output": "", "step_outputs": []}
+        ctx = {"inputs": inputs or {}, "previous_output": "", "step_outputs": [], "owner": owner}
         results: List[StepResult] = []
 
         idx = 0
