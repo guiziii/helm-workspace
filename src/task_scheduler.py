@@ -236,6 +236,17 @@ def _digest_windows(now):
     ]
 
 
+def _get_workflow_orchestrator():
+    from services.workflows.orchestrator import WorkflowOrchestrator
+    return WorkflowOrchestrator()
+
+
+async def run_workflow_task(task):
+    """Run a scheduled workflow task via the orchestrator."""
+    orch = _get_workflow_orchestrator()
+    return await orch.start_run(task.workflow_id, {}, getattr(task, "owner", None))
+
+
 class TaskScheduler:
     def __init__(self, session_manager):
         self._session_manager = session_manager
@@ -711,7 +722,12 @@ class TaskScheduler:
             # model is resolved.
             self._last_run_model = None
             try:
-                if task_type == "action":
+                if task_type == "workflow" and getattr(task, "workflow_id", None):
+                    wf_run_id, wf_session_id = await run_workflow_task(task)
+                    run.status = "success"
+                    result = f"Workflow run {wf_run_id} started (session {wf_session_id})"
+                    run.result = result
+                elif task_type == "action":
                     result, success = await self._execute_action(task, run_id=run_id)
                     run.status = "success" if success else "error"
                     run.result = result
