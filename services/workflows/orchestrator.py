@@ -6,6 +6,7 @@ real run_fixed/run_agent callables, drive the engine, persist results.
 import logging
 import uuid
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from core.database import get_db_session, Workflow, WorkflowStep, WorkflowRun
 from services.workflows.engine import WorkflowEngine
@@ -82,8 +83,26 @@ class WorkflowOrchestrator:
                 inputs=inputs, session_id=session_id, started_at=_now(), step_results=[],
             ))
             db.flush()
-            # snapshot plain values the engine needs (avoid detached-ORM access later)
-            wf_snap, steps_snap = wf, list(steps)
+            # Snapshot the plain values the engine needs into detached-safe
+            # objects WHILE the session is open. Passing live ORM instances
+            # past the `with` block makes the engine read attributes off a
+            # closed session -> DetachedInstanceError (HTTP 500). See
+            # tests/test_workflow_orchestrator_detached.py.
+            wf_snap = SimpleNamespace(
+                id=wf.id, name=wf.name, goal=wf.goal, model=wf.model,
+                endpoint_url=wf.endpoint_url, temperature=wf.temperature,
+                max_tokens=wf.max_tokens, toolsets=list(wf.toolsets or []),
+            )
+            steps_snap = [
+                SimpleNamespace(
+                    position=s.position, step_type=s.step_type, name=s.name,
+                    action=s.action, action_args=dict(s.action_args or {}),
+                    instruction=s.instruction,
+                    toolsets=(list(s.toolsets) if s.toolsets is not None else None),
+                    max_rounds=s.max_rounds, on_result=s.on_result, condition=s.condition,
+                )
+                for s in steps
+            ]
 
         ctx_owner = owner
         engine = WorkflowEngine(
