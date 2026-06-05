@@ -134,3 +134,42 @@ class MemoryResponse(BaseModel):
     source: str = Field(..., description="Memory source")
     timestamp: int = Field(..., description="Unix timestamp")
     session_id: Optional[str] = Field(default=None, description="Associated session")
+
+
+class WorkflowStepModel(BaseModel):
+    step_type: str = Field("agent", pattern="^(fixed|agent)$")
+    name: Optional[str] = Field(None, max_length=120)
+    action: Optional[str] = Field(None, max_length=80)
+    action_args: Dict[str, Any] = Field(default_factory=dict)
+    instruction: Optional[str] = Field(None, max_length=10000)
+    toolsets: Optional[List[str]] = None
+    max_rounds: Optional[int] = Field(None, ge=1, le=50)
+    on_result: str = Field("continue", pattern="^(continue|skip_next|stop)$")
+    condition: Optional[str] = Field(None, max_length=200)
+
+
+class WorkflowInput(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    label: Optional[str] = Field(None, max_length=120)
+    required: bool = False
+    default: Optional[str] = Field(None, max_length=2000)
+
+
+class WorkflowRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    description: Optional[str] = Field(None, max_length=2000)
+    goal: Optional[str] = Field(None, max_length=10000)
+    preset_id: Optional[str] = None
+    model: Optional[str] = None
+    endpoint_url: Optional[str] = None
+    temperature: float = Field(0.3, ge=0.0, le=2.0)
+    max_tokens: int = Field(4096, ge=1, le=65536)
+    toolsets: List[str] = Field(default_factory=list)
+    skills: List[str] = Field(default_factory=list)
+    inputs: List[WorkflowInput] = Field(default_factory=list)
+    output_target: str = Field("session", pattern="^(session|note|notify)$")
+    steps: List[WorkflowStepModel] = Field(default_factory=list)
+
+
+class WorkflowRunRequest(BaseModel):
+    inputs: Dict[str, Any] = Field(default_factory=dict)
